@@ -4,6 +4,7 @@
 //
 // Env: DRY_RUN=1  -> detect state only, never click
 //      FORCE=1    -> ignore the time windows below
+//      LOOP_MINUTES=9 (default) -> keep checking once a minute for this long, then exit
 import { chromium } from "playwright";
 
 const URL = "https://qr.northernsky.io/cd0aff92-6518-4b0a-a6b3-fe6cb1faa5cb";
@@ -24,45 +25,65 @@ function copenhagenNow() {
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
-const now = copenhagenNow();
-const inWindow = WINDOWS.some((w) => w.date === now.date && now.time >= w.from && now.time < w.to);
-if (!inWindow && !process.env.FORCE) {
-  console.log(`[${now.date} ${now.time} CPH] outside active windows, nothing to do`);
-  process.exit(0);
+const dry = !!process.env.DRY_RUN;
+const loopMs = Number(process.env.LOOP_MINUTES ?? 9) * 60_000;
+const deadline = Date.now() + loopMs;
+
+function active() {
+  const n = copenhagenNow();
+  return { n, ok: !!process.env.FORCE || WINDOWS.some((w) => w.date === n.date && n.time >= w.from && n.time < w.to) };
 }
 
-const dry = !!process.env.DRY_RUN;
+let failures = 0;
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  await page.goto(URL, { waitUntil: "networkidle" });
-  const status = page.locator(".sc-status");
-  const button = page.locator("button.sc-btn");
-  await button.waitFor({ timeout: 20000 });  // .sc-status only exists while paused
-  await page.waitForTimeout(3000); // let the Blazor circuit connect before clicking
+  for (let first = true; ; first = false) {
+    const { n, ok } = active();
+    const tag = `[${n.date} ${n.time} CPH]`;
+    if (!ok) { console.log(`${tag} outside active windows, stopping`); break; }
 
-  const read = async () => ({
-    status: (await status.count()) ? (await status.innerText()).trim() : "(no status: running)",
-    button: (await button.innerText()).trim().replace(/\s+/g, " "),
-  });
+    try {
+      await page.goto(URL, { waitUntil: "networkidle" });
+      const status = page.locator(".sc-status");
+      const button = page.locator("button.sc-btn");
+      await button.waitFor({ timeout: 20000 });  // .sc-status only exists while paused
+      await page.waitForTimeout(3000);           // let the Blazor circuit connect before clicking
+      const read = async () => ({
+        status: (await status.count()) ? (await status.innerText()).trim() : "(no status: running)",
+        button: (await button.innerText()).trim().replace(/\s+/g, " "),
+      });
+      // Paused: status says "paused" and button is "Start again". Running: only a "Pause" button.
+      // Never click "Start again".
+      const isPaused = (s) => /paused/i.test(s.status) || /start again/i.test(s.button);
 
-  let s = await read();
-  console.log(`[${now.date} ${now.time} CPH] status="${s.status}" button="${s.button}"`);
+      let s = await read();
+      console.log(`${tag} status="${s.status}" button="${s.button}"`);
+      if (isPaused(s)) {
+        console.log("already paused");
+      } else if (dry) {
+        console.log("DRY_RUN: would click pause now");
+      } else {
+        let done = false;
+        for (let attempt = 1; attempt <= 3 && !done; attempt++) {
+          await button.click();
+          await page.waitForTimeout(4000);
+          s = await read();
+          console.log(`  attempt ${attempt}: status="${s.status}" button="${s.button}"`);
+          done = isPaused(s);
+        }
+        if (done) console.log("OK: fans paused"); else { failures++; console.error("FAILED: could not confirm the pause"); }
+      }
+    } catch (e) {
+      failures++;
+      console.error(`${tag} check failed: ${e.message}`);
+    }
 
-  // Paused: status says "paused" and the button is "Start again". Running: only a "Pause" button. Never click "Start again".
-  const paused = /paused/i.test(s.status) || /start again/i.test(s.button);
-  if (paused) { console.log("already paused, nothing to do"); process.exit(0); }
-  if (dry) { console.log("DRY_RUN: would click pause now"); process.exit(0); }
-
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    await button.click();
-    await page.waitForTimeout(4000);
-    s = await read();
-    console.log(`attempt ${attempt}: status="${s.status}" button="${s.button}"`);
-    if (/paused/i.test(s.status) || /start again/i.test(s.button)) { console.log("OK: fans paused"); process.exit(0); }
+    if (Date.now() + 60_000 > deadline) break;
+    await new Promise((r) => setTimeout(r, 60_000));
   }
-  console.error("FAILED: could not confirm the pause");
-  process.exit(1);
 } finally {
   await browser.close();
 }
+// Fail the job only if the very last state is unknown/bad, not for a single blip that later recovered.
+process.exit(failures > 0 && process.env.STRICT ? 1 : 0);

@@ -3,11 +3,11 @@ on:
   schedule:
     - cron: "*/10 6-17 * * *"   # UTC; the script itself gates on Copenhagen time windows
   workflow_dispatch: {}
-concurrency: pause-fans
+concurrency: { group: pause-fans, cancel-in-progress: false }
 jobs:
   pause:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
