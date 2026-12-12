@@ -1,13 +1,18 @@
 name: pause-fans
 on:
+  # Primary: start manually once per show day (gh workflow run pause-fans); it loops until the window ends.
+  workflow_dispatch:
+    inputs:
+      loop_minutes: { description: "How long to keep checking (max ~340)", default: "340" }
+      force:        { description: "Ignore the time windows (testing)",     default: "" }
+  # Backup only: GitHub cron is best-effort and may be delayed or skipped.
   schedule:
     - cron: "*/10 6-17 * * *"   # UTC; the script itself gates on Copenhagen time windows
-  workflow_dispatch: {}
 concurrency: { group: pause-fans, cancel-in-progress: false }
 jobs:
   pause:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,4 +21,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node pause-fans.mjs
         env:
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          LOOP_MINUTES: ${{ inputs.loop_minutes || '9' }}
+          FORCE: ${{ inputs.force }}
