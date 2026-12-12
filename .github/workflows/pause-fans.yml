@@ -1,0 +1,19 @@
+name: pause-fans
+on:
+  schedule:
+    - cron: "*/10 6-17 * * *"   # UTC; the script itself gates on Copenhagen time windows
+  workflow_dispatch: {}
+concurrency: pause-fans
+jobs:
+  pause:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: node pause-fans.mjs
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
