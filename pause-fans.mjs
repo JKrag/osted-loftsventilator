@@ -11,8 +11,8 @@ const URL = "https://qr.northernsky.io/cd0aff92-6518-4b0a-a6b3-fe6cb1faa5cb";
 
 // Active windows, Europe/Copenhagen local time. EDIT THESE for each show.
 const WINDOWS = [
-  { date: "2026-12-12", from: "00:00", to: "18:00" },
-  { date: "2026-12-13", from: "09:00", to: "17:00" },
+  { date: "2026-12-12", from: "00:00", to: "19:00" },
+  { date: "2026-12-13", from: "09:00", to: "18:00" },
 ];
 
 function copenhagenNow() {
