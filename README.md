@@ -28,9 +28,8 @@ This repo presses that button automatically, so nobody has to find the show orga
 2. Check the QR code on the wall still points to the same URL as `URL` in `pause-fans.mjs`.
    If the club or hall has a new link, update it.
 3. Commit and push: `git commit -am "show dates" && git push`.
-4. GitHub disables scheduled workflows after 60 days without repo activity. The push above
-   counts as activity, but check the repo's **Actions** tab and re-enable the workflow if it
-   says it's disabled.
+4. If the repo's **Actions** tab says the workflow is disabled, re-enable it
+   (`gh workflow enable pause-fans`).
 
 ## During the show
 
@@ -50,18 +49,18 @@ Useful commands:
 gh run list --workflow pause-fans      # is it running? did it succeed?
 gh run view <run-id> --log             # per-minute log (full log once the run finishes)
 gh run cancel <run-id>                 # stop a running job
-gh workflow disable pause-fans         # turn everything off, including the backup cron
+gh workflow disable pause-fans         # disable the workflow so it can't be started
 gh workflow enable pause-fans          # turn it back on
 ```
 
 Fans are only paused for 60 minutes at a time, so if the job stops (cancelled, 6-hour GitHub
 limit, outage), the fans will restart within an hour.
 
-## The backup cron
+## No cron
 
-The workflow also has a cron schedule (every 10 minutes). **Don't rely on it.** GitHub's
-schedule is best-effort. On this repo it was hours late the first time. It's only a safety net.
-Concurrency is set so a cron run waits for a manual run instead of running alongside it.
+There is deliberately no schedule trigger. GitHub's cron is best-effort (it was hours late the
+first time, and fired every hour or so afterwards), and it also kept queuing runs outside the
+show. The job only runs when you start it by hand.
 
 ## Testing locally
 

@@ -5,9 +5,6 @@ on:
     inputs:
       loop_minutes: { description: "How long to keep checking (max ~340)", default: "340" }
       force:        { description: "Ignore the time windows (testing)",     default: "" }
-  # Backup only: GitHub cron is best-effort and may be delayed or skipped.
-  schedule:
-    - cron: "*/10 6-17 * * *"   # UTC; the script itself gates on Copenhagen time windows
 concurrency: { group: pause-fans, cancel-in-progress: false }
 jobs:
   pause:
@@ -21,5 +18,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node pause-fans.mjs
         env:
-          LOOP_MINUTES: ${{ inputs.loop_minutes || '9' }}
+          LOOP_MINUTES: ${{ inputs.loop_minutes || '340' }}
           FORCE: ${{ inputs.force }}
